@@ -1,0 +1,74 @@
+replicaCount: 1
+
+image:
+  repository: shell-exporter
+  tag: latest
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+service:
+  type: ClusterIP
+  port: 9592
+  annotations:
+    kubernetes.io/component: monitorning
+  labels:
+    release: monitorning
+
+serviceMonitor:
+  # 需要预先安装 Prometheus Operator 的 ServiceMonitor CRD。
+  enabled: true
+  additionalLabels:
+    release: monitorning
+  interval: 30s
+  scrapeTimeout: ""
+  scheme: http
+  path: /metrics
+
+# 使用 main.go 的采集配置结构，interval 必须为 Go duration，例如 60s、5m。
+# 配置中的 name 必须对应内置脚本或 scripts 中的文件名。
+collectors:
+  shell: []
+  python:
+    - name: host_racknum.py
+      interval: 60s
+      env: []
+
+# 内置脚本来自 deploy/shell-expoter-scripts-configmap.yaml。
+builtinScript:
+  enabled: true
+
+# 额外脚本，键为文件名、值为脚本内容；同名键可覆盖内置脚本。
+# config.yaml 为保留文件名，不可用于脚本。
+scripts: {}
+
+excel:
+  enabled: true
+  # 预先在 release 所在命名空间创建，包含 rack-number.xlsx 文件。
+  existingConfigMap: rack-number.xlsx
+  mountPath: /tmp
+
+# Kubernetes EnvVar 列表，支持 value 或 valueFrom。
+# RACK_EXECL_PATH 由 excel.mountPath 设置，请勿在这里重复定义。
+extraEnv: []
+resources: {}
+podAnnotations: {}
+podSecurityContext: {}
+securityContext: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+livenessProbe:
+  httpGet:
+    path: /metrics
+    port: metrics
+  initialDelaySeconds: 10
+  periodSeconds: 10
+readinessProbe:
+  httpGet:
+    path: /metrics
+    port: metrics
+  initialDelaySeconds: 5
+  periodSeconds: 10

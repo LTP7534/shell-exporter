@@ -1,0 +1,6 @@
+apiVersion: v2
+name: shell-exporter
+description: Run shell and Python collectors and expose their output as Prometheus metrics.
+type: application
+version: 0.1.0
+appVersion: "latest"
