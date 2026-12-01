@@ -1,0 +1,21 @@
+shell-exporter 已部署到命名空间 {{ .Release.Namespace }}。
+
+查看状态：
+  kubectl get pods -n {{ .Release.Namespace }} -l app.kubernetes.io/instance={{ .Release.Name }}
+
+本地查看 metrics（先等待 Pod Ready）：
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "shell-exporter.fullname" . }} 9592:{{ .Values.service.port }}
+  curl http://127.0.0.1:9592/metrics
+
+{{- if .Values.excel.enabled }}
+
+请确保同一命名空间存在 ConfigMap {{ .Values.excel.existingConfigMap }}，其中包含 rack-number.xlsx。
+Chart 不创建 Excel 数据 ConfigMap，也不会在外部 ConfigMap 变化时自动重启 Pod。
+{{- end }}
+{{- if .Values.serviceMonitor.enabled }}
+
+ServiceMonitor 已启用，需要 Prometheus Operator CRD。
+请确认 Prometheus 的 serviceMonitorSelector 和 serviceMonitorNamespaceSelector 能选中此资源。
+{{- end }}
+
+/metrics 返回 HTTP 200 只表示服务可用；请确认预期指标存在，并检查采集脚本执行日志。

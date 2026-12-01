@@ -1,0 +1,36 @@
+{{- $scripts := deepCopy .Values.scripts -}}
+{{- if and .Values.builtinScript.enabled (not (hasKey $scripts "host_racknum.py")) -}}
+{{- $_ := set $scripts "host_racknum.py" (.Files.Get "files/host_racknum.py") -}}
+{{- end -}}
+{{- if hasKey $scripts "config.yaml" -}}
+{{- fail "scripts: config.yaml is reserved for collector configuration" -}}
+{{- end -}}
+{{- range $name, $content := $scripts -}}
+{{- if not (regexMatch "^[A-Za-z0-9_][A-Za-z0-9_.-]*$" $name) -}}
+{{- fail (printf "invalid script filename: %s" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- range $kind, $collectors := .Values.collectors -}}
+{{- if not (has $kind (list "shell" "python")) -}}
+{{- fail (printf "unsupported collector type: %s (expected shell or python)" $kind) -}}
+{{- end -}}
+{{- range $collectors -}}
+{{- if not (hasKey $scripts .name) -}}
+{{- fail (printf "collector %s has no matching script; add it to scripts or enable the builtin script" .name) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "shell-exporter.configMapName" . }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "shell-exporter.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    {{- toYaml .Values.collectors | nindent 4 }}
+  {{- range $name, $content := $scripts }}
+  {{ $name | quote }}: |
+    {{- $content | nindent 4 }}
+  {{- end }}

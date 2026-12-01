@@ -1,0 +1,25 @@
+{{- if .Values.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "shell-exporter.fullname" . }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- $labels := mergeOverwrite (deepCopy .Values.serviceMonitor.additionalLabels) (include "shell-exporter.labels" . | fromYaml) }}
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  endpoints:
+    - port: metrics
+      interval: {{ .Values.serviceMonitor.interval | quote }}
+      {{- with .Values.serviceMonitor.scrapeTimeout }}
+      scrapeTimeout: {{ . | quote }}
+      {{- end }}
+      scheme: {{ .Values.serviceMonitor.scheme | quote }}
+      path: {{ .Values.serviceMonitor.path | quote }}
+  namespaceSelector:
+    matchNames:
+      - {{ .Release.Namespace | quote }}
+  selector:
+    matchLabels:
+      {{- include "shell-exporter.selectorLabels" . | nindent 6 }}
+{{- end }}

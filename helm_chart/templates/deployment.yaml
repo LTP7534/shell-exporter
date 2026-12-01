@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "shell-exporter.fullname" . }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "shell-exporter.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  progressDeadlineSeconds: 600
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      {{- include "shell-exporter.selectorLabels" . | nindent 6 }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+  template:
+    metadata:
+      annotations:
+        {{- $checksum := include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- toYaml (mergeOverwrite (deepCopy .Values.podAnnotations) (dict "checksum/config" $checksum)) | nindent 8 }}
+      labels:
+        {{- include "shell-exporter.selectorLabels" . | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: shell-exporter
+          image: {{ printf "%s:%s" .Values.image.repository (.Values.image.tag | default .Chart.AppVersion) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/usr/share/app/exporter"]
+          args:
+            - "--config=/scripts/config.yaml"
+            - "--script-path=/scripts"
+            - {{ printf "--web.listen-adderss=:%v" .Values.service.port | quote }}
+          env:
+            - name: RACK_EXECL_PATH
+              value: {{ .Values.excel.mountPath | quote }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: metrics
+              containerPort: {{ .Values.service.port }}
+              protocol: TCP
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          {{- with .Values.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          terminationMessagePath: /dev/termination-log
+          terminationMessagePolicy: File
+          volumeMounts:
+            - name: scripts-volume
+              mountPath: /scripts
+              readOnly: true
+            {{- if .Values.excel.enabled }}
+            - name: rack-excel-volume
+              mountPath: {{ .Values.excel.mountPath | quote }}
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: scripts-volume
+          configMap:
+            name: {{ include "shell-exporter.configMapName" . }}
+            defaultMode: 0444
+        {{- if .Values.excel.enabled }}
+        - name: rack-excel-volume
+          configMap:
+            name: {{ required "excel.existingConfigMap is required when excel.enabled=true" .Values.excel.existingConfigMap | quote }}
+            defaultMode: 0444
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
